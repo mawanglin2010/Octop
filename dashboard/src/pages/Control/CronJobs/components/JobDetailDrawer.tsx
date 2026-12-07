@@ -10,13 +10,14 @@ import {
 } from "antd";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { MessageSquare } from "lucide-react";
+import { History, MessageSquare } from "lucide-react";
 import type { CronJobSpecOutput } from "../../../../api/types";
 import { setPendingPrefillText } from "../../../Chat/hooks/chatStore";
+import { CHANNEL_LABEL_KEYS } from "../../../Agent/Channels/components/constants";
 import {
-  channelFromSessionKey,
   extractPromptFromJob,
   formatCronTimestamp,
+  jobDisplayChannel,
   pinnedThreadId,
 } from "../cronDisplay";
 import {
@@ -35,6 +36,7 @@ interface JobDetailDrawerProps {
   job: CronJob | null;
   timeZone: string;
   onClose: () => void;
+  onOpenRuns?: (job: CronJob) => void;
 }
 
 export function JobDetailDrawer({
@@ -42,6 +44,7 @@ export function JobDetailDrawer({
   job,
   timeZone,
   onClose,
+  onOpenRuns,
 }: JobDetailDrawerProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -52,11 +55,12 @@ export function JobDetailDrawer({
   const sessionKey =
     typeof meta.octop_session_key === "string" ? meta.octop_session_key : "";
   const pinned = pinnedThreadId(sessionKey);
-  const channel = pinned
-    ? t("cronJobs.form.sessionKeyHistory")
-    : sessionKey
-    ? channelFromSessionKey(sessionKey)
-    : String(job.dispatch?.channel || "—");
+  const channelId = jobDisplayChannel(job);
+  const channelKey =
+    CHANNEL_LABEL_KEYS[channelId as keyof typeof CHANNEL_LABEL_KEYS];
+  const channel =
+    (channelKey ? t(channelKey) : channelId) ||
+    (pinned ? t("cronJobs.form.sessionKeyHistory") : "—");
   const agentPrompt = extractPromptFromJob(job) || null;
   const lastStatus =
     typeof meta.octop_last_status === "string" ? meta.octop_last_status : "";
@@ -97,11 +101,19 @@ export function JobDetailDrawer({
       }
       open={open}
       onClose={onClose}
-      width={480}
+      width={520}
       destroyOnHidden
       footer={
-        agentPrompt ? (
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          {onOpenRuns ? (
+            <Button
+              icon={<History size={14} />}
+              onClick={() => onOpenRuns(job)}
+            >
+              {t("cronJobs.runs.open")}
+            </Button>
+          ) : null}
+          {agentPrompt ? (
             <Button
               type="primary"
               icon={<MessageSquare size={14} />}
@@ -109,8 +121,8 @@ export function JobDetailDrawer({
             >
               {t("cronJobs.goToChat", "发送到聊天")}
             </Button>
-          </div>
-        ) : null
+          ) : null}
+        </div>
       }
     >
       {/* Basic information */}
@@ -226,8 +238,22 @@ export function JobDetailDrawer({
         <Descriptions.Item label={t("cronJobs.col.taskType")}>
           {job.task_type === "text"
             ? t("cronJobs.form.taskTypeText")
+            : job.task_type === "script"
+            ? t("cronJobs.form.taskTypeScript")
             : t("cronJobs.form.taskTypeAgent")}
         </Descriptions.Item>
+        {job.task_type === "agent" ? (
+          <Descriptions.Item label={t("cronJobs.form.allowAll")}>
+            {meta.octop_allow_all
+              ? t("cronJobs.col.freshThreadOn")
+              : t("cronJobs.col.freshThreadOff")}
+          </Descriptions.Item>
+        ) : null}
+        {job.task_type === "script" ? (
+          <Descriptions.Item label={t("cronJobs.form.scriptLang")}>
+            {String(meta.octop_script_lang || "python")}
+          </Descriptions.Item>
+        ) : null}
         {agentPrompt && (
           <Descriptions.Item label={t("cronJobs.col.prompt")}>
             <Text style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>

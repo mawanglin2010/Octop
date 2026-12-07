@@ -80,9 +80,12 @@ _FALLBACK_BUNDLED_AVATAR_IDS = frozenset(
         "data-analyst",
         "deai-editor",
         "default",
+        "design-expert",
         "doc-translator",
         "ebook-librarian",
         "ecommerce-ops",
+        "efficiency-expert",
+        "engineering-expert",
         "english-coach",
         "fact-checker",
         "family-finance",
@@ -108,10 +111,12 @@ _FALLBACK_BUNDLED_AVATAR_IDS = frozenset(
         "nas-manager",
         "news-trend",
         "office-automation",
+        "ops-engineer",
         "parenting-companion",
         "pet-care",
         "photo-organizer",
         "plan-writer",
+        "plugin-manager",
         "policy-interpreter",
         "ppt-designer",
         "project-manager",
@@ -137,22 +142,26 @@ _FALLBACK_BUNDLED_AVATAR_IDS = frozenset(
         "wechat-ops",
         "wechat-writer",
         "work-report",
-        "scene-content-creation",
-        "scene-data",
-        "scene-default",
-        "scene-design",
-        "scene-ecommerce",
-        "scene-education",
-        "scene-finance",
-        "scene-healthcare",
-        "scene-hr",
-        "scene-legal",
-        "scene-marketing",
-        "scene-media",
-        "scene-office",
-        "scene-tech",
     }
 )
+
+# Legacy SkillHub scene keys → fav portrait id (scene-*.svg files were removed).
+_SCENE_AVATAR_ALIASES: dict[str, str] = {
+    "content-creation": "wechat-ops",
+    "data": "business-operations",
+    "default": "general-assistant",
+    "design": "design-expert",
+    "ecommerce": "meituan-living-assistant",
+    "education": "clinical-learning-subscription",
+    "finance": "stock-assistant",
+    "healthcare": "cvm-ai-doctor",
+    "hr": "parenting-companion",
+    "legal": "ai-safety-guardian",
+    "marketing": "wechat-ops",
+    "media": "news-trend",
+    "office": "office-automation",
+    "tech": "engineering-expert",
+}
 
 
 def bundled_avatars_dir() -> Path | None:
@@ -175,6 +184,36 @@ def discover_bundled_avatar_ids(avatars_dir: Path | None = None) -> frozenset[st
 
 
 _BUNDLED_AVATAR_IDS = discover_bundled_avatar_ids()
+
+# Experts whose bundled portrait uses the fav curated art set. Market cards
+# may serve the local file for these ids; others keep the remote manifest
+# portrait when present.
+REDESIGNED_AVATAR_IDS = frozenset(
+    {
+        "ai-coding-coach",
+        "ai-safety-guardian",
+        "business-operations",
+        "clinical-learning-subscription",
+        "cvm-ai-doctor",
+        "cvm-cluster-doctor",
+        "design-expert",
+        "efficiency-expert",
+        "engineering-expert",
+        "general-assistant",
+        "karpathy-knowledge-base",
+        "meituan-living-assistant",
+        "multi-agent-orchestrator",
+        "news-trend",
+        "office-automation",
+        "ops-engineer",
+        "parenting-companion",
+        "plugin-manager",
+        "stock-assistant",
+        "superpowers-methodology",
+        "tencentcloud-api",
+        "wechat-ops",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -527,11 +566,18 @@ def builtin_expert_avatar_url(expert_id: str) -> str:
 
 def scene_expert_avatar_url(scene: str | None) -> str | None:
     """Portrait URL for a SkillHub scene, or None when no bundled art exists."""
-    key = f"scene-{(scene or '').strip().lower()}"
-    if key in _BUNDLED_AVATAR_IDS:
-        return builtin_expert_avatar_url(key)
-    if "scene-default" in _BUNDLED_AVATAR_IDS:
-        return builtin_expert_avatar_url("scene-default")
+    scene_key = (scene or "").strip().lower()
+    portrait_id = _SCENE_AVATAR_ALIASES.get(scene_key)
+    if portrait_id and portrait_id in _BUNDLED_AVATAR_IDS:
+        return builtin_expert_avatar_url(portrait_id)
+    # Legacy ``scene-<name>.svg`` filenames (if still present on disk).
+    legacy_key = f"scene-{scene_key}" if scene_key else "scene-default"
+    if legacy_key in _BUNDLED_AVATAR_IDS:
+        return builtin_expert_avatar_url(legacy_key)
+    if "general-assistant" in _BUNDLED_AVATAR_IDS:
+        return builtin_expert_avatar_url("general-assistant")
+    if "default" in _BUNDLED_AVATAR_IDS:
+        return builtin_expert_avatar_url("default")
     return None
 
 
@@ -553,7 +599,14 @@ def resolve_expert_icon_url(
 
     SkillHub market templates reuse scene portraits; unknown ids do **not** get
     a fabricated ``/experts/avatars/<id>.svg`` path (that 404s in the UI).
+
+    Only experts whose bundled portrait was redesigned (curated new art) serve
+    the local file. The rest keep their remote manifest portrait, so legacy
+    black-and-white bundled sketches never leak into the market cards.
     """
+    if expert_id in REDESIGNED_AVATAR_IDS:
+        return builtin_expert_avatar_url(expert_id)
+
     text = str(manifest_icon_url or "").strip()
     if text:
         avatar_id = _avatar_id_from_url(text)
@@ -563,6 +616,8 @@ def resolve_expert_icon_url(
             return text
         # Stale/missing bundled path — fall through to scene / builtin lookup.
 
+    # fork: fork-bundled experts ship their own portraits (upstream dropped this fallback in
+    # 1.0.3b9 because its legacy sketches were deleted; only redesigned + fork art remain).
     if expert_id in _BUNDLED_AVATAR_IDS:
         return builtin_expert_avatar_url(expert_id)
 

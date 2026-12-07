@@ -9,6 +9,12 @@ import ErrorFallback, { type ErrorFallbackAction } from "./ErrorFallback";
 
 interface Props {
   children: ReactNode;
+  /** When this key changes (e.g. route pathname), reset an active error state. */
+  resetKey?: string;
+  /** Render inside a content pane instead of full viewport height. */
+  compact?: boolean;
+  /** Custom home navigation handler (falls back to full navigation to /chat). */
+  onHome?: () => void;
 }
 
 interface State {
@@ -37,6 +43,21 @@ export default class GlobalErrorBoundary extends Component<Props, State> {
     return { hasError: true, error, chunkReloading: null };
   }
 
+  componentDidUpdate(prevProps: Props) {
+    if (
+      this.state.hasError &&
+      this.props.resetKey !== undefined &&
+      prevProps.resetKey !== this.props.resetKey
+    ) {
+      this.setState({
+        hasError: false,
+        error: null,
+        retryCount: 0,
+        chunkReloading: null,
+      });
+    }
+  }
+
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     if (tryReloadOnStaleChunk(error)) {
       this.setState({ chunkReloading: true });
@@ -57,7 +78,17 @@ export default class GlobalErrorBoundary extends Component<Props, State> {
   };
 
   handleHome = () => {
-    window.location.href = publicUrl("chat");
+    if (this.props.onHome) {
+      this.setState({
+        hasError: false,
+        error: null,
+        retryCount: 0,
+        chunkReloading: null,
+      });
+      this.props.onHome();
+      return;
+    }
+    window.location.href = publicUrl("chat"); // fork
   };
 
   handleReload = () => {
@@ -108,6 +139,7 @@ export default class GlobalErrorBoundary extends Component<Props, State> {
           detail={isChunkError ? null : this.state.error?.message}
           detailsLabel={i18n.t("errors.details")}
           actions={actions}
+          compact={this.props.compact}
         />
       );
     }

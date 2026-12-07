@@ -32,13 +32,14 @@ from octop.infra.agents.media_fork.gemini import GeminiMediaProvider
 from octop.infra.agents.media_fork.openai import OpenAIMediaProvider
 from octop.infra.agents.media_fork.tencent import TencentMediaProvider
 
-# provider -> (api key env, base URL, default image model, default video model)
-FORK_MEDIA_PROVIDER_DEFAULTS: dict[str, tuple[str, str, str, str]] = {
-    "openai": ("OPENAI_API_KEY", "https://api.openai.com/v1", "gpt-image-2.6-flare", ""),
+# provider -> (api key env, base URL, default image/video/3D model); none of these do 3D
+FORK_MEDIA_PROVIDER_DEFAULTS: dict[str, tuple[str, str, str, str, str]] = {
+    "openai": ("OPENAI_API_KEY", "https://api.openai.com/v1", "gpt-image-2.6-flare", "", ""),
     "gemini": (
         "GEMINI_API_KEY",
         "https://generativelanguage.googleapis.com/v1beta",
         "gemini-nano-banana-2.1",
+        "",
         "",
     ),
     "tencent": (
@@ -46,18 +47,21 @@ FORK_MEDIA_PROVIDER_DEFAULTS: dict[str, tuple[str, str, str, str]] = {
         "https://tokenhub.tencentmaas.com/v1",
         "hy-image-v3.5-preview",
         "",
+        "",
     ),
     "volcengine-agent-plan": (
         "ARK_AGENT_PLAN_API_KEY",
         "https://ark.cn-beijing.volces.com/api/plan/v3",
         "doubao-seedream-5-0-pro",
         "doubao-seedance-2.0-fast",
+        "",
     ),
     "dashscope-token-plan": (
         "DASHSCOPE_TOKEN_PLAN_API_KEY",
         "https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1",
         "wan2.7-image-pro",
         "wan3.0-video",
+        "",
     ),
 }
 FORK_MEDIA_PROVIDERS: dict[str, type[BaseMediaProvider]] = {

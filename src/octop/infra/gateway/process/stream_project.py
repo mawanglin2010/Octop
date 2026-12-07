@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -29,6 +30,8 @@ if TYPE_CHECKING:
     from octop.infra.gateway.hitl.coordinator import HitlChannelCoordinator, HitlStreamContext
 
 install_harness_hitl_compat()
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -201,15 +204,19 @@ async def _project_chunks(
             if hitl_coordinator is not None and hitl_ctx is not None:
                 record = hitl_coordinator.register_from_request(request, ctx=hitl_ctx)
                 request["pending_id"] = record.pending_id
-                card = format_hitl_card(
-                    record.action_requests,
-                    pending_id=record.pending_id,
-                    locale=loc,
-                )
                 if projection_state is not None:
                     projection_state.hitl_paused = True
                     projection_state.hitl_pending_id = record.pending_id
-                yield MessageEvent.text(card, metadata={"octop_hitl_pending_id": record.pending_id})
+                native = await hitl_coordinator.send_native_approval(record)
+                if not native:
+                    card = format_hitl_card(
+                        record.action_requests,
+                        pending_id=record.pending_id,
+                        locale=loc,
+                    )
+                    yield MessageEvent.text(
+                        card, metadata={"octop_hitl_pending_id": record.pending_id}
+                    )
             return
 
         elif ctype == "state_update":

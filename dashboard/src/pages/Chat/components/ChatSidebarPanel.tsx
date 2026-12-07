@@ -30,6 +30,7 @@ interface ChatSidebarPanelProps {
   sessionsLoadingMore: boolean;
   onLoadMoreSessions: () => void;
   onFetchAllSessions: () => void;
+  onRefreshSessions?: () => void | Promise<unknown>;
   onSelectSession: (sessionId: string, agentId: string) => void;
   onAgentSelect: (agentId: string) => void;
   /** Start a fresh chat from an expert row (classic + minimal). */
@@ -41,6 +42,7 @@ interface ChatSidebarPanelProps {
   onRenameSession: (id: string, name: string) => void;
   onPinSession: (id: string, pinned: boolean) => void;
   onForkSession: (id: string, agentId?: string | null) => void;
+  onShareSession?: (id: string, agentId?: string | null) => void;
   forkDisabled?: boolean;
   forkDisabledHint?: string;
   onSidebarOpenChange: (open: boolean) => void;
@@ -69,6 +71,7 @@ export default function ChatSidebarPanel({
   sessionsLoadingMore,
   onLoadMoreSessions,
   onFetchAllSessions,
+  onRefreshSessions,
   onSelectSession,
   onAgentSelect,
   onNewChatWithAgent,
@@ -76,6 +79,7 @@ export default function ChatSidebarPanel({
   onRenameSession,
   onPinSession,
   onForkSession,
+  onShareSession,
   forkDisabled,
   forkDisabledHint,
   onSidebarOpenChange,
@@ -117,6 +121,8 @@ export default function ChatSidebarPanel({
       onRenameActive={onRenameSession}
       onPinActive={onPinSession}
       onFork={onForkSession}
+      onShare={onShareSession}
+      onRefreshSessions={onRefreshSessions}
       activeForkDisabled={forkDisabled}
       activeForkDisabledHint={forkDisabledHint}
     />
@@ -131,6 +137,7 @@ export default function ChatSidebarPanel({
       loadingMore={sessionsLoadingMore}
       onLoadMore={onLoadMoreSessions}
       onFetchAllSessions={onFetchAllSessions}
+      onRefreshSessions={onRefreshSessions}
       onSelect={onSelectSession}
       onAgentSelect={onAgentSelect}
       onNewChat={onNewChatWithAgent}
@@ -138,6 +145,7 @@ export default function ChatSidebarPanel({
       onRename={onRenameSession}
       onPin={onPinSession}
       onFork={onForkSession}
+      onShare={onShareSession}
       activeForkDisabled={forkDisabled}
       activeForkDisabledHint={forkDisabledHint}
     />

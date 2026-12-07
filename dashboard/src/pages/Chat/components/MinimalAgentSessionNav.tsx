@@ -1,10 +1,20 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import {
   ChevronRight,
   GitFork,
+  Link2,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -31,7 +41,7 @@ import { useExpertSessionCatalog } from "../hooks/useExpertSessionCatalog";
 import { useHiddenSharedExperts } from "../hooks/useHiddenSharedExperts";
 import HiddenExpertsToggle from "./HiddenExpertsToggle";
 import { useExpertSort } from "../hooks/useExpertSort";
-import { useChatNavDrawers } from "./ChatNavDrawers";
+import { ChatNavDrawerHost, useChatNavDrawers } from "./useChatNavDrawers";
 import { usePinnedExperts } from "../hooks/usePinnedExperts";
 import { useSessionWorkIds } from "../hooks/useSessionWorkIds";
 import { sortExpertsByPin } from "../utils/pinnedExpertsPrefs";
@@ -46,6 +56,7 @@ import ChatNavScopeTabs, {
   ChatNavScopeEmpty,
 } from "./ChatNavScopeTabs";
 import ExpertSortMenu from "./ExpertSortMenu";
+import SessionRefreshButton from "./SessionRefreshButton";
 import {
   expertVisibleInNavSearch,
   matchesNavQuery,
@@ -62,9 +73,9 @@ import TeamChatBadge from "./TeamChatBadge";
 import { isTeamAgent } from "../../../utils/teamAgent";
 import ExpertNameLabel from "./ExpertNameLabel";
 import ExpertNavActions, { ExpertPinMark } from "./ExpertNavActions";
-import ChatEditExpertDrawer, {
-  canEditExpertFromChat,
-} from "./ChatEditExpertDrawer";
+import { canEditExpertFromChat } from "./canEditExpertFromChat";
+
+const ChatEditExpertDrawer = lazy(() => import("./ChatEditExpertDrawer"));
 import styles from "../index.module.less";
 
 /** Default preview size per expert in minimal nav (matches session page size). */
@@ -130,6 +141,9 @@ interface MinimalAgentSessionNavProps {
   onRenameActive: (id: string, name: string) => void;
   onPinActive: (id: string, pinned: boolean) => void;
   onFork: (id: string, agentId?: string | null) => void;
+  onShare?: (id: string, agentId?: string | null) => void;
+  /** Reload the open expert's session list in the chat page store. */
+  onRefreshSessions?: () => void | Promise<unknown>;
   activeForkDisabled?: boolean;
   activeForkDisabledHint?: string;
 }
@@ -143,6 +157,7 @@ const PreviewSessionRow = memo(function PreviewSessionRow({
   onRename,
   onPin,
   onFork,
+  onShare,
   onContribute,
   shareable,
   forkDisabled,
@@ -159,6 +174,7 @@ const PreviewSessionRow = memo(function PreviewSessionRow({
   onRename: (id: string, name: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onFork: (id: string) => void;
+  onShare?: (id: string) => void;
   onContribute: (id: string, contributed: boolean) => void;
   shareable: boolean;
   forkDisabled?: boolean;
@@ -198,6 +214,23 @@ const PreviewSessionRow = memo(function PreviewSessionRow({
 
   const menuItems: MenuProps["items"] = owned
     ? [
+        ...(onShare
+          ? [
+              {
+                key: "share",
+                label: t("chat.publicShare.action", "分享链接"),
+                icon: <Link2 size={14} />,
+                onClick: ({
+                  domEvent,
+                }: {
+                  domEvent: { stopPropagation(): void };
+                }) => {
+                  domEvent.stopPropagation();
+                  onShare(session.id);
+                },
+              },
+            ]
+          : []),
         ...(shareable
           ? [
               {
@@ -347,6 +380,8 @@ export default function MinimalAgentSessionNav({
   onRenameActive,
   onPinActive,
   onFork,
+  onShare,
+  onRefreshSessions,
   activeForkDisabled,
   activeForkDisabledHint,
 }: MinimalAgentSessionNavProps) {
@@ -379,6 +414,10 @@ export default function MinimalAgentSessionNav({
 
   const [searchQuery, setSearchQuery] = useState("");
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
+  // The editor pulls PDF, JSZip, and the skill catalog. Load it on first edit
+  // and keep it mounted so the drawer can animate closed.
+  const editDrawerMounted = useRef(false);
+  if (editAgent) editDrawerMounted.current = true;
   const [showingHidden, setShowingHidden] = useState(false);
   const [navScope, setNavScope] = useState<ChatNavScope>(() =>
     initialChatNavScope(
@@ -528,6 +567,21 @@ export default function MinimalAgentSessionNav({
     },
     [applyPreview],
   );
+
+  const [refreshingSessions, setRefreshingSessions] = useState(false);
+  const refreshSessions = useCallback(async () => {
+    const ids = rosterRef.current.split(",").filter(Boolean);
+    setRefreshingSessions(true);
+    try {
+      await Promise.all([
+        ...ids.map((id) => refreshAgentPreview(id)),
+        onRefreshSessions?.(),
+        catalog.reload(),
+      ]);
+    } finally {
+      setRefreshingSessions(false);
+    }
+  }, [catalog.reload, onRefreshSessions, refreshAgentPreview]);
 
   const loadMore = useCallback(
     async (agentId: string) => {
@@ -708,10 +762,14 @@ export default function MinimalAgentSessionNav({
 
   return (
     <div className={cx(styles.sessionList, styles.minimalAgentNav)}>
-      <ChatEditExpertDrawer
-        agent={editAgent}
-        onClose={() => setEditAgent(null)}
-      />
+      {editDrawerMounted.current ? (
+        <Suspense fallback={null}>
+          <ChatEditExpertDrawer
+            agent={editAgent}
+            onClose={() => setEditAgent(null)}
+          />
+        </Suspense>
+      ) : null}
       <div className={styles.sessionSearchWrap}>
         <Search
           size={14}
@@ -736,8 +794,12 @@ export default function MinimalAgentSessionNav({
           onCreate={() => navCreate.open(navScope)}
         />
         <ExpertSortMenu mode={sortMode} onChange={setSortMode} />
+        <SessionRefreshButton
+          busy={refreshingSessions}
+          onClick={() => void refreshSessions()}
+        />
       </div>
-      {navCreate.drawers}
+      <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
       {visibleAgents.length === 0 &&
       (searching || loading || hiddenAgents.length === 0) ? (
         searching ? (
@@ -898,6 +960,11 @@ export default function MinimalAgentSessionNav({
                           handleContribute(agent.agent_id, id, contributed)
                         }
                         shareable={Boolean(agent.is_shared)}
+                        onShare={
+                          onShare
+                            ? (id) => onShare(id, agent.agent_id)
+                            : undefined
+                        }
                         onFork={(id) => onFork(id, agent.agent_id)}
                         forkDisabled={
                           session.id === activeId

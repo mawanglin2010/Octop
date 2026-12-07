@@ -1,10 +1,20 @@
-import { memo, useCallback, useMemo, useState, useRef, useEffect } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useMemo,
+  useState,
+  useRef,
+  useEffect,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Dropdown } from "antd";
 import type { MenuProps } from "antd";
 import {
   GitFork,
+  Link2,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -57,14 +67,15 @@ import ChatNavScopeTabs, {
   ChatNavCreateButton,
   ChatNavScopeEmpty,
 } from "./ChatNavScopeTabs";
-import { useChatNavDrawers } from "./ChatNavDrawers";
+import { ChatNavDrawerHost, useChatNavDrawers } from "./useChatNavDrawers";
 import ExpertSortMenu from "./ExpertSortMenu";
+import SessionRefreshButton from "./SessionRefreshButton";
 import AgentUnreadBadge from "./AgentUnreadBadge";
 import ExpertNameLabel from "./ExpertNameLabel";
 import ExpertNavActions, { ExpertPinMark } from "./ExpertNavActions";
-import ChatEditExpertDrawer, {
-  canEditExpertFromChat,
-} from "./ChatEditExpertDrawer";
+import { canEditExpertFromChat } from "./canEditExpertFromChat";
+
+const ChatEditExpertDrawer = lazy(() => import("./ChatEditExpertDrawer"));
 import {
   resolveSessionWorkStatus,
   type SessionWorkStatus,
@@ -84,6 +95,7 @@ interface SessionItemProps {
   onRename: (id: string, name: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onFork: (id: string) => void;
+  onShare?: (id: string) => void;
   onContribute: (id: string, contributed: boolean) => void;
   shareable: boolean;
   forkDisabled?: boolean;
@@ -99,6 +111,7 @@ const SessionItem = memo(function SessionItem({
   onRename,
   onPin,
   onFork,
+  onShare,
   onContribute,
   shareable,
   forkDisabled,
@@ -138,6 +151,23 @@ const SessionItem = memo(function SessionItem({
 
   const menuItems: MenuProps["items"] = owned
     ? [
+        ...(onShare
+          ? [
+              {
+                key: "share",
+                label: t("chat.publicShare.action", "分享链接"),
+                icon: <Link2 size={14} />,
+                onClick: ({
+                  domEvent,
+                }: {
+                  domEvent: { stopPropagation(): void };
+                }) => {
+                  domEvent.stopPropagation();
+                  onShare(session.id);
+                },
+              },
+            ]
+          : []),
         ...(shareable
           ? [
               {
@@ -300,6 +330,7 @@ interface AgentCardProps {
   onRename: (id: string, name: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onFork: (id: string, agentId?: string | null) => void;
+  onShare?: (id: string, agentId?: string | null) => void;
   onContribute: (id: string, contributed: boolean) => void;
   activeForkDisabled?: boolean;
   activeForkDisabledHint?: string;
@@ -326,6 +357,7 @@ function ActiveAgentCard({
   onRename,
   onPin,
   onFork,
+  onShare,
   onContribute,
   activeForkDisabled,
   activeForkDisabledHint,
@@ -361,13 +393,7 @@ function ActiveAgentCard({
   const sessionsEnabled = isAgentChatReady(agent.state);
 
   return (
-    <div
-      className={styles.agentCardActive}
-      style={{
-        background: `${accent}08`,
-        borderColor: `${accent}18`,
-      }}
-    >
+    <div className={styles.agentCardActive}>
       <div className={styles.agentCardProfile}>
         <SharedExpertHint agent={agent}>
           <ManagedAvatarMark runner={managedRunnerId(agent)}>
@@ -376,13 +402,12 @@ function ActiveAgentCard({
               style={{
                 color: accent,
                 background: `${accent}14`,
-                boxShadow: `0 0 0 1px ${accent}22`,
               }}
             >
               <ExpertIcon
                 iconUrl={agent.icon_url}
                 iconName={agent.icon_name}
-                size={agent.icon_url?.trim() ? 28 : 16}
+                size={agent.icon_url?.trim() ? 26 : 14}
               />
             </div>
           </ManagedAvatarMark>
@@ -428,57 +453,60 @@ function ActiveAgentCard({
         </div>
       </div>
 
-      <div className={styles.agentCardSessions}>
-        {!sessionsEnabled ? (
-          <div className={styles.agentCardSessionsEmpty}>
-            {t("chat.agentNotRunningHint")}
-          </div>
-        ) : sessions.length === 0 ? (
-          <div className={styles.agentCardSessionsEmpty}>
-            {t("chat.noSessionsYet", "直接发消息即可开始对话")}
-          </div>
-        ) : filteredSessions.length === 0 ? (
-          <div className={styles.agentCardSessionsEmpty}>
-            {t("chat.noSearchResults", "没有匹配的会话")}
-          </div>
-        ) : (
-          <>
-            {filteredSessions.map((s) => (
-              <SessionItem
-                key={s.id}
-                session={s}
-                isActive={activeId === s.id}
-                workStatus={resolveSessionWorkStatus(s, liveWorkingIds)}
-                onSelect={(id) => onSelect(id, agent.agent_id)}
-                onDelete={onDelete}
-                onRename={onRename}
-                onPin={onPin}
-                onContribute={onContribute}
-                shareable={Boolean(agent.is_shared)}
-                onFork={(id) => onFork(id, agent.agent_id)}
-                forkDisabled={
-                  activeId === s.id ? activeForkDisabled : undefined
-                }
-                forkDisabledHint={
-                  activeId === s.id ? activeForkDisabledHint : undefined
-                }
-              />
-            ))}
-            {showExpandMore ? (
-              <button
-                type="button"
-                className={styles.sessionLoadMore}
-                onClick={onLoadMore}
-                disabled={loadingMore}
-              >
-                {loadingMore
-                  ? t("common.loading")
-                  : t("chat.expandMore", "展开更多")}
-              </button>
-            ) : null}
-          </>
-        )}
-      </div>
+      {/* Skip the (padded) sessions container entirely when there is nothing
+          to show, so the card bottom matches the collapsed row spacing. */}
+      {!sessionsEnabled || sessions.length !== 0 || showExpandMore ? (
+        <div className={styles.agentCardSessions}>
+          {!sessionsEnabled ? (
+            <div className={styles.agentCardSessionsEmpty}>
+              {t("chat.agentNotRunningHint")}
+            </div>
+          ) : sessions.length === 0 ? null : filteredSessions.length === 0 ? (
+            <div className={styles.agentCardSessionsEmpty}>
+              {t("chat.noSearchResults", "没有匹配的会话")}
+            </div>
+          ) : (
+            <>
+              {filteredSessions.map((s) => (
+                <SessionItem
+                  key={s.id}
+                  session={s}
+                  isActive={activeId === s.id}
+                  workStatus={resolveSessionWorkStatus(s, liveWorkingIds)}
+                  onSelect={(id) => onSelect(id, agent.agent_id)}
+                  onDelete={onDelete}
+                  onRename={onRename}
+                  onPin={onPin}
+                  onContribute={onContribute}
+                  shareable={Boolean(agent.is_shared)}
+                  onShare={
+                    onShare ? (id) => onShare(id, agent.agent_id) : undefined
+                  }
+                  onFork={(id) => onFork(id, agent.agent_id)}
+                  forkDisabled={
+                    activeId === s.id ? activeForkDisabled : undefined
+                  }
+                  forkDisabledHint={
+                    activeId === s.id ? activeForkDisabledHint : undefined
+                  }
+                />
+              ))}
+              {showExpandMore ? (
+                <button
+                  type="button"
+                  className={styles.sessionLoadMore}
+                  onClick={onLoadMore}
+                  disabled={loadingMore}
+                >
+                  {loadingMore
+                    ? t("common.loading")
+                    : t("chat.expandMore", "展开更多")}
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -585,6 +613,8 @@ interface SessionListProps {
   loadingMore: boolean;
   onLoadMore: () => void;
   onFetchAllSessions: () => void;
+  /** Reload the open expert's session list from the server. */
+  onRefreshSessions?: () => void | Promise<unknown>;
   onSelect: (sessionId: string, agentId: string) => void;
   onAgentSelect: (agentId: string) => void;
   onNewChat: (agentId: string) => void;
@@ -595,6 +625,7 @@ interface SessionListProps {
   onRename: (id: string, name: string) => void;
   onPin: (id: string, pinned: boolean) => void;
   onFork: (id: string, agentId?: string | null) => void;
+  onShare?: (id: string, agentId?: string | null) => void;
   activeForkDisabled?: boolean;
   activeForkDisabledHint?: string;
 }
@@ -609,6 +640,7 @@ export default function SessionList({
   loadingMore,
   onLoadMore,
   onFetchAllSessions,
+  onRefreshSessions,
   onSelect,
   onAgentSelect,
   onNewChat,
@@ -616,6 +648,7 @@ export default function SessionList({
   onRename,
   onPin,
   onFork,
+  onShare,
   activeForkDisabled,
   activeForkDisabledHint,
 }: SessionListProps) {
@@ -625,6 +658,8 @@ export default function SessionList({
   const [searchQuery, setSearchQuery] = useState("");
   const [showingHidden, setShowingHidden] = useState(false);
   const [editAgent, setEditAgent] = useState<OctopAgent | null>(null);
+  const editDrawerMounted = useRef(false);
+  if (editAgent) editDrawerMounted.current = true;
   const [navScope, setNavScope] = useState<ChatNavScope>(() =>
     initialChatNavScope(
       agents.find((agent) => agent.agent_id === activeAgentId),
@@ -635,6 +670,7 @@ export default function SessionList({
   const { pinnedIds, isPinned, togglePin } = usePinnedExperts();
   const { mode: sortMode, setMode: setSortMode } = useExpertSort();
   const navCreate = useChatNavDrawers();
+  const [refreshingSessions, setRefreshingSessions] = useState(false);
 
   const hiddenAgents = useMemo(
     () =>
@@ -672,6 +708,14 @@ export default function SessionList({
     onFetchAllSessions();
   }, [onFetchAllSessions, searching]);
   const catalog = useExpertSessionCatalog(sortedAgents, searching);
+  const refreshSessions = useCallback(async () => {
+    setRefreshingSessions(true);
+    try {
+      await Promise.all([onRefreshSessions?.(), catalog.reload()]);
+    } finally {
+      setRefreshingSessions(false);
+    }
+  }, [catalog.reload, onRefreshSessions]);
   const sessionsFor = useCallback(
     (agentId: string): Session[] => {
       const catalogList = catalog.byAgent[agentId] ?? [];
@@ -810,6 +854,7 @@ export default function SessionList({
           onContribute={(id, contributed) =>
             contributeSession(agent.agent_id, id, contributed)
           }
+          onShare={onShare}
           onFork={onFork}
           activeForkDisabled={activeForkDisabled}
           activeForkDisabledHint={activeForkDisabledHint}
@@ -856,10 +901,14 @@ export default function SessionList({
 
   return (
     <div className={styles.sessionList}>
-      <ChatEditExpertDrawer
-        agent={editAgent}
-        onClose={() => setEditAgent(null)}
-      />
+      {editDrawerMounted.current ? (
+        <Suspense fallback={null}>
+          <ChatEditExpertDrawer
+            agent={editAgent}
+            onClose={() => setEditAgent(null)}
+          />
+        </Suspense>
+      ) : null}
       {agents.length > 0 ? (
         <div className={styles.sessionHeaderRow}>
           <div className={styles.sessionSearchWrap} data-octop-no-drag>
@@ -889,8 +938,12 @@ export default function SessionList({
           onCreate={() => navCreate.open(navScope)}
         />
         <ExpertSortMenu mode={sortMode} onChange={setSortMode} />
+        <SessionRefreshButton
+          busy={refreshingSessions}
+          onClick={() => void refreshSessions()}
+        />
       </div>
-      {navCreate.drawers}
+      <ChatNavDrawerHost scope={navCreate.scope} onClose={navCreate.close} />
 
       <div className={styles.sessionItems}>
         {listedAgents.length === 0 &&

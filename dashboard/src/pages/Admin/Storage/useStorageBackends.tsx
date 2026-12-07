@@ -13,10 +13,19 @@ function storageBrandIcon(kind: string): ReactNode {
     <img
       src={src}
       alt=""
-      width={36}
-      height={36}
+      width={44}
+      height={44}
       draggable={false}
-      style={{ width: 36, height: 36, borderRadius: 8, objectFit: "cover" }}
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "block",
+        borderRadius: "inherit",
+        objectFit:
+          kind === "opensandbox" || kind === "cubesandbox"
+            ? "contain"
+            : "cover",
+      }}
     />
   );
 }
@@ -67,6 +76,7 @@ export const AGENT_RESOLVABLE_STORAGE_KINDS = new Set([
   "postgres",
   "docker",
   "opensandbox",
+  "cubesandbox",
 ]);
 
 export function isAgentResolvableStorageKind(kind: string): boolean {
@@ -368,6 +378,22 @@ export const STORAGE_TYPE_DEFS: StorageTypeDef[] = [
     ],
   },
   {
+    kind: "cubesandbox",
+    nameKey: "storage.kindCubesandbox",
+    descKey: "storage.descCubesandbox",
+    color: "#4338ca",
+    icon: storageBrandIcon("cubesandbox"),
+    fields: [
+      {
+        key: "bucket",
+        labelKey: "storage.cubesandboxTemplateLabel",
+        requiredMessageKey: "storage.cubesandboxTemplateRequired",
+        required: true,
+        placeholder: "tpl-…",
+      },
+    ],
+  },
+  {
     kind: "postgres",
     nameKey: "storage.kindPostgres",
     descKey: "storage.descPostgres",
@@ -445,6 +471,33 @@ export const STORAGE_TYPE_DEFS: StorageTypeDef[] = [
       },
     ],
   },
+  {
+    kind: "webdav",
+    nameKey: "storage.kindWebdav",
+    descKey: "storage.descWebdav",
+    color: "#3681F7",
+    icon: storageBrandIcon("webdav"),
+    fields: [
+      {
+        key: "endpoint",
+        labelKey: "storage.endpointLabel",
+        required: true,
+        placeholder: "https://dav.example/remote.php/dav/files/user/",
+      },
+      {
+        key: "access_key",
+        labelKey: "storage.usernameLabel",
+        placeholder: "username",
+        secret: false,
+      },
+      {
+        key: "secret_key",
+        labelKey: "storage.passwordLabel",
+        secret: true,
+        placeholder: "password",
+      },
+    ],
+  },
 ];
 
 export const STORAGE_KINDS = STORAGE_TYPE_DEFS.map((t) => ({
@@ -472,12 +525,17 @@ export const STORAGE_TYPE_GROUPS: StorageTypeGroup[] = [
   {
     id: "sandbox",
     titleKey: "storage.groupSandbox",
-    kinds: ["docker", "opensandbox"],
+    kinds: ["docker", "opensandbox", "cubesandbox"],
   },
   {
     id: "database",
     titleKey: "storage.groupDatabase",
     kinds: ["postgres"],
+  },
+  {
+    id: "backup",
+    titleKey: "storage.groupBackup",
+    kinds: ["webdav"],
   },
 ];
 
@@ -491,7 +549,7 @@ export interface UseStorageBackendsResult {
   backends: StorageBackendRow[];
   loading: boolean;
   error: string | null;
-  fetchAll: () => Promise<void>;
+  fetchAll: (opts?: { silent?: boolean }) => Promise<void>;
 }
 
 export function useStorageBackends(): UseStorageBackendsResult {
@@ -499,18 +557,22 @@ export function useStorageBackends(): UseStorageBackendsResult {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchAll = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const rows = await request<StorageBackendRow[]>(
         "/admin/storage-backends",
       );
       setBackends(Array.isArray(rows) ? rows : []);
+      if (silent) setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载存储后端失败");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 

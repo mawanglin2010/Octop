@@ -5,6 +5,8 @@ import openaiIcon from "../../../assets/providers/openai.png";
 import moonshotIcon from "../../../assets/acp/moonshot.png";
 import cursorIcon from "../../../assets/acp/cursor.png";
 import piIcon from "../../../assets/acp/pi.png";
+import qwenIcon from "../../../assets/acp/qwen.svg";
+import antigravityIcon from "../../../assets/acp/antigravity.svg";
 import customRunnerIcon from "../../../assets/providers/custom-provider.svg";
 
 /** Built-in ACP runner ids (order preserved in the grid). */
@@ -16,6 +18,8 @@ export const BUILTIN_RUNNER_ORDER = [
   "kimi_code",
   "cursor_cli",
   "pi",
+  "qwen_code",
+  "antigravity",
 ] as const;
 
 export type BuiltinRunnerKey = (typeof BUILTIN_RUNNER_ORDER)[number];
@@ -32,6 +36,8 @@ export const RUNNER_ICONS: Record<string, string> = {
   kimi_code: moonshotIcon,
   cursor_cli: cursorIcon,
   pi: piIcon,
+  qwen_code: qwenIcon,
+  antigravity: antigravityIcon,
 };
 
 export const RUNNER_LABEL_KEYS: Record<string, string> = {
@@ -42,6 +48,8 @@ export const RUNNER_LABEL_KEYS: Record<string, string> = {
   kimi_code: "acp.runner_kimi_code",
   cursor_cli: "acp.runner_cursor_cli",
   pi: "acp.runner_pi",
+  qwen_code: "acp.runner_qwen_code",
+  antigravity: "acp.runner_antigravity",
 };
 
 export const RUNNER_INTRO_KEYS: Record<string, string> = {
@@ -52,6 +60,8 @@ export const RUNNER_INTRO_KEYS: Record<string, string> = {
   kimi_code: "acp.intro_kimi_code",
   cursor_cli: "acp.intro_cursor_cli",
   pi: "acp.intro_pi",
+  qwen_code: "acp.intro_qwen_code",
+  antigravity: "acp.intro_antigravity",
 };
 
 export function runnerIcon(key: string): string {
@@ -77,6 +87,8 @@ export const RUNNER_INSTALL_COMMANDS: Partial<
   kimi_code: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
   cursor_cli: "curl https://cursor.com/install -fsS | bash",
   pi: "curl -fsSL https://pi.dev/install.sh | sh",
+  qwen_code: "npm install -g @qwen-code/qwen-code@latest",
+  antigravity: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
 };
 
 export function runnerInstallCommand(key: string): string | null {

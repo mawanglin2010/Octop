@@ -19,6 +19,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from octop.infra.agents.settings.acp import host_runner_argv
+from octop.infra.utils.host_dirs import assert_safe_host_file
+
 logger = logging.getLogger(__name__)
 
 _INSTALL_TIMEOUT_SEC = 180
@@ -191,6 +194,41 @@ _CATALOG: dict[str, _RunnerSpec] = {
             ),
         },
     ),
+    "qwen_code": _RunnerSpec(
+        command="qwen",
+        args=("--acp",),
+        requires=(),
+        docs_url="https://github.com/QwenLM/qwen-code",
+        label_zh="Qwen Code",
+        label_en="Qwen Code",
+        scripts={
+            "linux": _posix(
+                "npm install -g @qwen-code/qwen-code@latest\n"
+                "# Requires Node.js 20+. Install Node.js if npm is not on PATH."
+            ),
+            "darwin": _posix(
+                "npm install -g @qwen-code/qwen-code@latest\n"
+                "# Requires Node.js 20+. Install Node.js if npm is not on PATH."
+            ),
+            "win32": _win(
+                "npm install -g @qwen-code/qwen-code@latest\n"
+                "# Requires Node.js 20+. Install Node.js if npm is not on PATH."
+            ),
+        },
+    ),
+    "antigravity": _RunnerSpec(
+        command="agy",
+        args=("acp",),
+        requires=(),
+        docs_url="https://antigravity.google/docs/install?tab=cli",
+        label_zh="Antigravity",
+        label_en="Antigravity",
+        scripts={
+            "linux": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+            "darwin": _posix("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+            "win32": _win("irm https://antigravity.google/cli/install.ps1 | iex"),
+        },
+    ),
 }
 
 
@@ -220,6 +258,7 @@ def _host_env(extra: dict[str, str] | None) -> dict[str, str]:
         home / ".cursor" / "bin",
         home / "AppData" / "Local" / "codebuddy" / "bin",
         home / "AppData" / "Local" / "cursor-agent",
+        home / "AppData" / "Local" / "agy" / "bin",
     )
     existing = [str(path) for path in candidates if path.is_dir()]
     if existing:
@@ -228,10 +267,13 @@ def _host_env(extra: dict[str, str] | None) -> dict[str, str]:
 
 
 def _which(name: str, env: dict[str, str]) -> str | None:
-    if not name:
+    if not name or "\0" in name:
         return None
-    if os.path.isabs(name) or "/" in name or "\\" in name:
-        return name if os.path.isfile(name) else None
+    if os.path.isabs(name) or "/" in name or "\\" in name or name.startswith("~"):
+        try:
+            return assert_safe_host_file(name, restrict_to_home=False)
+        except ValueError:
+            return None
     return shutil.which(name, path=env.get("PATH"))
 
 
@@ -414,6 +456,7 @@ async def _handshake(command: str, args: list[str], env: dict[str, str]) -> tupl
         if Path(command).name.lower().startswith("npx")
         else _PROBE_TIMEOUT_SEC
     )
+    command, args = host_runner_argv(command, args, env)
     try:
         async with asyncio.timeout(timeout):
             async with spawn_agent_process(
@@ -450,6 +493,7 @@ async def _ask(command: str, args: list[str], env: dict[str, str]) -> tuple[bool
     from acp.schema import ClientCapabilities, Implementation, TextContentBlock
 
     client = _ProbeClient()
+    command, args = host_runner_argv(command, args, env)
     try:
         async with asyncio.timeout(_ASK_TIMEOUT_SEC):
             async with spawn_agent_process(
