@@ -4,6 +4,18 @@
 
 版本号规则：`<官方版本>.postN`，例如基于官方 1.0.2b9 的第 1 个 fork 版本是 `1.0.2b9.post1`。打 `fork-v<版本号>` 标签（如 `fork-v1.0.2b9.post6`；不用 `v` 开头，以免触发官方发布流程）后，`.github/workflows/fork-release.yml` 会构建 wheel 和飞牛原生版 FPK，并发布到 GitHub Release；本文件中同名版本小节会作为 Release 说明。
 
+## [1.0.3b9.post1] - 2026-12-07
+
+### 变更
+- 合并官方 develop 至 39534fc8（官方 1.0.3b8、1.0.3b9 及之后共 202 个提交）：Slack 与 WhatsApp 渠道；CubeSandbox 专家沙箱；对话只读分享、Git 面板与逐轮文件变更记录，工作区写入可按轮回退；Token 用量四视图统计；定时任务支持脚本；WebDAV / COS / S3 远程备份；`octop doctor db` 诊断修复 SQLite；连接器新增 GitHub、Gitea、金山文档、WPS 知识库、CNB、东方财富妙想；腾讯云 TokenHub 媒体生成（图片 / 视频 / 3D）；自定义连接器改在「已启用」列表中管理；知识库多项修复。运行库升级到 octop-harness 1.0.14、octop-memory 1.0.8、octop-gateway 1.0.6、octop-browser 1.0.1。详见官方 `CHANGELOG.md`。
+- 合并冲突处理：媒体生成同时保留 fork 的 OpenAI、Gemini、火山方舟 Agent Plan、阿里百炼 Token Plan 和官方新增的 `tencent-tokenhub`；fork 原有的 `tencent`（仅生图）显示为「Tencent Cloud TokenHub (image only, legacy)」，已有配置照常可用，新配置建议用官方的 TokenHub。WorkBuddy 的技能 / 专家 / 连接器入口、「内置专家模板」标签、飞牛网关路径处理都已接到官方改版后的页面上；WorkBuddy 连接器装好后跳到「已启用」列表。飞牛原生版保留 300 秒启动等待。
+
+### 修复
+- 官方 harness 1.0.14 的媒体默认配置多了 3D 模型一项，fork 的五个媒体提供方同步补齐，否则一用就报错。
+- 官方去掉了按专家 id 找本地头像的兜底逻辑，fork 自带专家的头像会全部变成通用头像；已恢复（只影响仍带本地头像的专家）。
+- octop-harness 1.0.14 仍未包含 OpenAI / Gemini 生图适配器，fork 的 `media_fork` 继续保留。
+- 飞牛商店版本 1.0.30901。
+
 ## [1.0.3b7.post3] - 2026-11-20
 
 ### 修复
