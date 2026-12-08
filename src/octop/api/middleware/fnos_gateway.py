@@ -154,6 +154,13 @@ class GatewayPrefixMiddleware:
         if scope["type"] == "websocket":
             await self.app(scope, receive, send)
             return
+        if not scope["path"].startswith("/assets/"):
+            # Anything outside hashed assets may come back as the SPA's index.html. The dashboard
+            # serves precompressed .br/.gz siblings (upstream 1.0.3b9), which cannot be rewritten,
+            # so ask for the plain body there. Hashed JS/CSS under /assets/ keep compression.
+            scope["headers"] = [
+                (k, v) for k, v in scope.get("headers", []) if k.lower() != b"accept-encoding"
+            ]
         # Force plain body messages so HTML can be rewritten.
         extensions = dict(scope.get("extensions") or {})
         extensions.pop("http.response.pathsend", None)

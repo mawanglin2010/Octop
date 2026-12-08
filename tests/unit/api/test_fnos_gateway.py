@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.testclient import TestClient
 
@@ -45,6 +45,14 @@ def _app(tmp_path: Path) -> FastAPI:
     @app.get("/file")
     async def file() -> FileResponse:
         return FileResponse(index, media_type="text/html")
+
+    @app.get("/enc")
+    async def enc(request: Request) -> dict[str, str]:
+        return {"accept_encoding": request.headers.get("accept-encoding", "")}
+
+    @app.get("/assets/enc")
+    async def asset_enc(request: Request) -> dict[str, str]:
+        return {"accept_encoding": request.headers.get("accept-encoding", "")}
 
     @app.websocket("/api/ws")
     async def ws(socket: WebSocket) -> None:
@@ -131,3 +139,11 @@ def test_unprefixed_request_untouched(client: TestClient) -> None:
 def test_websocket_prefix_stripped(client: TestClient) -> None:
     with client.websocket_connect(f"{PREFIX}/api/ws") as ws:
         assert ws.receive_text() == "/api/ws"
+
+
+def test_accept_encoding_dropped_outside_assets(client: TestClient) -> None:
+    """Precompressed index.html (.br/.gz) would skip the rewrite and lose the gateway base."""
+    headers = {"Accept-Encoding": "gzip, deflate, br, zstd"}
+    assert client.get(f"{PREFIX}/enc", headers=headers).json() == {"accept_encoding": ""}
+    asset = client.get(f"{PREFIX}/assets/enc", headers=headers).json()
+    assert "br" in asset["accept_encoding"]
